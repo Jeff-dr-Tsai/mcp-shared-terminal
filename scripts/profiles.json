@@ -1,0 +1,47 @@
+{
+  "profiles": [
+    {
+      "id": 0,
+      "name": "default",
+      "type": "powershell",
+      "command": "",
+      "required": {},
+      "optional": {}
+    },
+    {
+      "id": 1,
+      "name": "mxcshell",
+      "type": "tui",
+      "command": "mxcshell.exe",
+      "args": [
+        "open",
+        "--workspace",
+        "${location}",
+        "--access",
+        "${access}",
+        { "repeat": "references", "args": ["--readonly", "${item}"] }
+      ],
+      "required": {
+        "location": { "prompt": "Workspace absolute path: " },
+        "access": { "prompt": "Access mode (ro / rw): " }
+      },
+      "optional": {
+        "references": { "prompt": "Read-only reference (one at a time, blank to finish, max 8): " }
+      }
+    },
+    {
+      "id": 2,
+      "name": "google-antigravity-cli",
+      "type": "tui",
+      "command": "agy",
+      "args": ["${session...}"],
+      "cwd": "${location}",
+      "required": {
+        "location": { "prompt": "Working directory absolute path: " }
+      },
+      "optional": {
+        "session": { "prompt": "Startup arguments (blank starts agy): " }
+      }
+    }
+  ]
+}
