@@ -73,4 +73,4 @@ MXCShell Profile 用來接入 [MXCShell](https://github.com/Jeff-dr-Tsai/mxcshel
 
 在 `activate_terminal` 之前，每個 Profile 的遠端讀取及輸入都保持關閉。ChatGPT 工具確認由 App 權限政策控制，伺服器無法驗證人員是否點選。啟動摘要、展開參數與輸入會包含在傳回 App 的啟用資料中，請勿在 Profile 欄位輸入密碼或 API key。
 
-`powershell` 的空白 command 會從 PATH 尋找 PowerShell，`required` 與 `optional` 使用空物件 `{}`，不支援自訂輸入欄位；為相容舊設定也接受空陣列 `[]`。舊設定中的 `sandbox-tui` 和 `ai-agent-tui` 類型暫保留相容；新的一般 CLI/TUI 建議使用 `tui` 模板。
+所有程式都使用 `tui` 模板，PowerShell 也不例外。預設 Profile 的 `command` 是 `pwsh`、`args` 是空陣列；未設定 `cwd` 時從使用者主目錄啟動。舊版 `powershell`、`sandbox-tui` 和 `ai-agent-tui` 格式已不再支援，請改成 `tui`，並指定 `command`、`args`、`required` 和 `optional`；不需要互動欄位時使用空物件 `{}`。

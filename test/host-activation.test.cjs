@@ -7,6 +7,7 @@ const {InMemoryTransport}=require('@modelcontextprotocol/sdk/inMemory.js');
 const {createProtectedMcp}=require('../protected-mcp.cjs');
 const {createMxcshellSessionFlow}=require('../mxcshell-session-flow.cjs');
 const {runLocalProfileSetup}=require('../local-profile-setup.cjs');
+const {normalizeTemplate}=require('../profile-template.cjs');
 function deferred(){let resolve;const promise=new Promise(r=>{resolve=r;});return {promise,resolve};}
 function setup(t){
   const base=fs.realpathSync(os.tmpdir()),dir=fs.realpathSync(fs.mkdtempSync(path.join(base,'mxc-host-activation-')));
@@ -18,9 +19,10 @@ function setup(t){
 }
 async function connect(t,fixture,options={}){
   const prompt=deferred(),answer=deferred(),prompts=[];let first=true;
-  const server=createProtectedMcp({sessionFactory:createMxcshellSessionFlow,approvalMode:'host_tool',deploymentDirectory:fixture.deployment,
+  const profile=normalizeTemplate({id:1,name:'mxcshell',type:'tui',command:process.execPath,args:['${location}'],cwd:'${location}',required:{location:{prompt:'Location: '}},optional:{}});
+  const server=createProtectedMcp({sessionFactory:createMxcshellSessionFlow,approvalMode:'host_tool',deploymentDirectory:fixture.deployment,agentProfiles:[profile],
     verifyLocalOrigin:async()=>true,verifyRuntime:async()=>true,startRuntime:()=>({profileId:'mxcshell',ready:false,terminal:fixture.terminal}),
-    requestAuthorization:context=>{const rest=[fixture.workspace,'ro',''];return runLocalProfileSetup({...context,confirmationMode:'app_tool',show:()=>{},ask:async text=>{prompts.push(text);if(first){first=false;prompt.resolve();return answer.promise;}return rest.shift();}});},...options});
+    requestAuthorization:context=>{const rest=[fixture.workspace];return runLocalProfileSetup({...context,show:()=>{},ask:async text=>{prompts.push(text);if(first){first=false;prompt.resolve();return answer.promise;}return rest.shift();}});},...options});
   const client=new Client({name:'synthetic-host',version:'1'});const [a,b]=InMemoryTransport.createLinkedPair();await Promise.all([server.connect(a),client.connect(b)]);
   t.after(async()=>{await client.close();await server.close();});
   const call=async(name,args={})=>{const r=await client.callTool({name,arguments:args});return {error:r.isError===true,...JSON.parse(r.content[0].text)};};

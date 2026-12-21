@@ -1,29 +1,15 @@
 'use strict';
-const path=require('node:path');
 const {createLocalConsoleSession}=require('./local-console-session.cjs');
 const {createMxcshellSessionFlow}=require('./mxcshell-session-flow.cjs');
-const {startAgentProfile,resolveExecutable}=require('./agent-tui-profile.cjs');
 const {startTemplateProfile}=require('./profile-template.cjs');
-
-// Compatibility for older sandbox-tui configurations. New profiles use the
-// generic template launcher and pass their own program arguments.
-function startLegacyMxcshell(authorization,executable,{spawnPty,env=process.env}={}){
-  const args=['open','--workspace',authorization.workspace,'--access',authorization.access];
-  for(const reference of authorization.readonly)args.push('--readonly',reference);
-  const childEnv={...env};
-  for(const name of Object.keys(childEnv))if(/^SHARED_TERMINAL_(?:.*(?:KEY|TOKEN|SECRET)|NEW_ID)$/i.test(name))delete childEnv[name];
-  const launch=spawnPty??((...args)=>require('node-pty').spawn(...args));
-  return {profileId:'mxcshell',ready:false,terminal:launch(executable,args,{cwd:path.dirname(executable),cols:80,rows:25,env:childEnv})};
-}
 
 // Composition for a locally trusted Windows account. The old remote host-shell
 // bridge must be retired before this factory can be enabled for real clients.
-function createLocalMxcshellSession({executablePath,server,ownerPath,hiddenForTest=false,agentProfiles=[],profilesConfigured=false,spawnConsole}={}){
-  if(executablePath!==undefined&&(typeof executablePath!=='string'||!path.isAbsolute(executablePath)))throw Error('Invalid local MXCShell path.');
-  const deploymentDirectory=executablePath?path.dirname(executablePath):__dirname;
+function createLocalMxcshellSession({server,ownerPath,hiddenForTest=false,agentProfiles=[],spawnConsole}={}){
+  const deploymentDirectory=__dirname;
   let flow,ended=false;
   const consoleSession=createLocalConsoleSession({ownerPath,hiddenForTest,spawnConsole,onLost:()=>session.revoke()});
-  flow=createMxcshellSessionFlow({server,deploymentDirectory,agentProfiles,profilesConfigured,approvalMode:'host_tool',requestAuthorization:consoleSession.requestAuthorization,
+  flow=createMxcshellSessionFlow({server,deploymentDirectory,agentProfiles,approvalMode:'host_tool',requestAuthorization:consoleSession.requestAuthorization,
     verifyLocalOrigin:async({confirmation,signal})=>{
       if(!consoleSession.verifyLocalOrigin({confirmation})||signal.aborted)return false;
       if(signal.aborted||!consoleSession.verifyLocalOrigin({confirmation}))return false;
@@ -31,14 +17,11 @@ function createLocalMxcshellSession({executablePath,server,ownerPath,hiddenForTe
     },
     startRuntime:authorization=>{
       const selected=agentProfiles.find(item=>item.id===authorization.profileId);
-      let runtime;
-      if(authorization.profileKind==='template')runtime=startTemplateProfile(authorization,selected);
-      else if(authorization.profileId==='mxcshell')runtime=startLegacyMxcshell(authorization,selected?resolveExecutable(selected.command):executablePath);
-      else runtime=startAgentProfile(authorization,selected);
+      const runtime=startTemplateProfile(authorization,selected);
       try{consoleSession.bindRuntime(runtime.terminal,{onResize:flow.resizeLocal});}catch(error){try{runtime.terminal.kill();}catch{}throw error;}
       return runtime;
     },
-    verifyRuntime:context=>!!agentProfiles.find(item=>item.id===context.authorization.profileId)||(!profilesConfigured&&context.authorization.profileId==='mxcshell'&&!!executablePath),
+    verifyRuntime:context=>!!agentProfiles.find(item=>item.id===context.authorization.profileId),
     onApprovalRejected:reason=>consoleSession.showFailure(reason==='unsupported'
       ? '遠端用戶端未宣告支援授權表單；尚未送出授權請求。遠端輸入仍關閉。'
       : '遠端授權未完成或已取消。遠端輸入仍關閉。')});
@@ -64,4 +47,4 @@ function createLocalMxcshellSession({executablePath,server,ownerPath,hiddenForTe
   const session=Object.freeze({open,activate,status:flow.status,revoke,sendLine:flow.sendLine,readTerminal:flow.readTerminal,readArtifact:flow.readArtifact});
   return session;
 }
-module.exports={createLocalMxcshellSession,startLegacyMxcshell};
+module.exports={createLocalMxcshellSession};

@@ -13,7 +13,7 @@ function makeFixture({verifyRuntime=async()=>true,startRuntime,validationTimeout
   let launches=0;
   const controller=createSessionController({sessionId,generation,verifyRuntime,validationTimeoutMs,stopTimeoutMs,
     startRuntime:startRuntime??(()=>{launches++;return {profileId:'mxcshell',ready:false,terminal:runtime};})});
-  const confirmation={status:'local_confirmation',sessionId,generation,profileId:'mxcshell',workspace:'C:\\work',access:'rw',readonly:['C:\\reference']};
+  const confirmation={status:'local_selection',sessionId,generation,profileId:'mxcshell',workspace:'C:\\work',access:'unrestricted',readonly:[],profileKind:'template',readiness:'process-started',executable:'C:\\program.exe',cwd:'C:\\work',inputs:{references:['C:\\reference']},args:['open']};
   return {controller,confirmation,runtime,writes,exit:event=>exitCallback(event),kills:()=>kills,launches:()=>launches};
 }
 function locallyConfirm(f) {
@@ -137,9 +137,9 @@ test('authorization is copied and a late verification rejection cannot revive a 
   let rejectVerification,verifiedAuthorization,verifierInput;
   const f=makeFixture({verifyRuntime:input=>{verifierInput=input;verifiedAuthorization=input.authorization;return new Promise((_,reject)=>{rejectVerification=reject;});}});
   locallyConfirm(f);
-  f.confirmation.readonly.push('C:\\added-later');
+  f.confirmation.inputs.references.push('C:\\added-later');
   const pending=f.controller.startAndValidate();
-  assert.deepEqual(verifiedAuthorization.readonly,['C:\\reference']);
+  assert.deepEqual(verifiedAuthorization.inputs.references,['C:\\reference']);
   assert.equal('runtime' in verifierInput,false);
   assert.ok(Object.isFrozen(verifierInput.runtimeIdentity));
   f.controller.revoke();

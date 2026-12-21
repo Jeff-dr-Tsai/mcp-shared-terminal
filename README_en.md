@@ -53,6 +53,8 @@ Refresh your MCP client's tool list after changing the server. Configure its wri
 
 Before starting the server, edit `scripts/profiles.json` to suit your needs. Except for the `default` profile, the entries below are examples that you can modify or remove; you do not need to install programs for profiles you do not use.
 
+If you use an older configuration, migrate `powershell`, `ai-agent-tui`, or `sandbox-tui` profiles to the `tui` template; those legacy formats are no longer supported. See [Profile templates](docs/profile-template.md) for migration details.
+
 - `default` opens PowerShell. It uses the current Windows user's permissions.
 - `mxcshell` is a normal `tui` template intended to integrate [MXCShell](https://github.com/Jeff-dr-Tsai/mxcshell)'s workspace sandbox and access modes. It passes workspace, access and optional repeated reference arguments to a separately installed MXCShell. Keep MXCShell and its Worker deployed according to that program's instructions. Shared Terminal does **not** verify that Worker, its isolation, or the permissions actually applied.
 - `google-antigravity-cli` illustrates an `agy` interactive CLI. It asks for a working directory and optional startup arguments; leave the latter blank to start `agy` without arguments. Verify the command and flags against your installed CLI.

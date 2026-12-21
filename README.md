@@ -53,6 +53,8 @@ npm run check:mcp
 
 啟動 server 前，請依需求編輯 `scripts/profiles.json`。除了 `default` 預設 Profile 之外，其他項目都是範例，可以自行修改或刪除；不使用時也不需要安裝對應程式。
 
+如果你使用舊版設定，請將 `powershell`、`ai-agent-tui` 或 `sandbox-tui` Profile 改成 `tui` 模板；這些舊格式已不再支援。遷移方式見 [Profile 模板說明](docs/profile-template-guide.md)。
+
 - `default`：開啟 PowerShell，使用目前 Windows 使用者的權限。
 - `mxcshell`：使用通用 `tui` 模板接入 [MXCShell](https://github.com/Jeff-dr-Tsai/mxcshell) 的工作區 sandbox 和存取模式，將工作區、存取模式及選填的參考目錄傳給另行安裝的 MXCShell。請依 MXCShell 的說明部署主程式和 Worker。Shared Terminal **不會驗證** Worker、隔離狀態或實際套用的權限。
 - `google-antigravity-cli`：使用 `agy` 互動式 CLI 的範例。它會詢問工作目錄和選填的啟動參數；後者留空時直接啟動 `agy`。請依實際安裝的 CLI 確認指令和旗標。

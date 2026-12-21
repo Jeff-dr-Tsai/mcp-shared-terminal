@@ -44,7 +44,7 @@ async function message(value){
        typeof value.deploymentDirectory!=='string')return stop();
     ({channel,sessionId,generation}=value);state='setup';
     try{
-      const selection=await requestLocalTerminalSetup({sessionId,generation,deploymentDirectory:value.deploymentDirectory,agentProfiles:value.agentProfiles||[],profilesConfigured:value.profilesConfigured===true,signal:abort.signal,input,output,confirmationMode:'app_tool'});
+      const selection=await requestLocalTerminalSetup({sessionId,generation,agentProfiles:value.agentProfiles||[],signal:abort.signal,input,output});
       if(ending)return;
       if(selection.status!=='local_selection'){send({type:'cancelled'});return stop();}
       if(!/^[a-z0-9][a-z0-9-]{0,63}$/.test(selection.profileId||''))return stop();

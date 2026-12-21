@@ -8,8 +8,9 @@ The default configuration is `scripts/profiles.json`. The `SHARED_TERMINAL_PROFI
     {
       "id": 0,
       "name": "default",
-      "type": "powershell",
-      "command": "",
+      "type": "tui",
+      "command": "pwsh",
+      "args": [],
       "required": {},
       "optional": {}
     },
@@ -46,14 +47,14 @@ The default configuration is `scripts/profiles.json`. The `SHARED_TERMINAL_PROFI
 |---|---|
 | `id` | Unique nonnegative integer used in the local menu. |
 | `name` | Unique lowercase name, 1–64 characters, starting with a letter or digit; remaining characters may include lowercase letters, digits and hyphens. |
-| `type` | `tui` for the generic template, or `powershell` for the default shell. Legacy types described below remain supported. |
-| `command` | Program name on `PATH` or absolute executable path. Required for `tui`; `powershell` may use an empty string to look for `pwsh`, then `powershell`. |
-| `args` | For `tui`, an array of literal strings, substitutions and conditional/repeated groups, in argument order. Required even if empty. |
-| `cwd` | Optional initial working directory for a `tui`; absolute and existing, possibly containing single-value placeholders. Omitted or an empty literal means the user's home directory. An input-expanded empty string is invalid. |
-| `required` | For `tui`, an object mapping input names to prompt objects. For `powershell`, an empty object. |
-| `optional` | Same format as `required`, but a blank response is accepted. For `powershell`, an empty object. |
+| `type` | `tui`, the generic template type for all programs. |
+| `command` | Required program name on `PATH` or absolute executable path. |
+| `args` | Array of literal strings, substitutions and conditional/repeated groups, in argument order. Required even if empty. |
+| `cwd` | Optional initial working directory; absolute and existing, possibly containing single-value placeholders. Omitted or an empty literal means the user's home directory. An input-expanded empty string is invalid. |
+| `required` | Object mapping input names to prompt objects; use `{}` when no inputs are needed. |
+| `optional` | Same format as `required`, but a blank response is accepted; use `{}` when no inputs are needed. |
 
-The `profiles` array supports up to 32 entries. A PowerShell profile does not accept custom prompt fields. For backward compatibility `powershell` also accepts empty `required`/`optional` arrays. The legacy `sandbox-tui` and `ai-agent-tui` formats retain their older array-based requirements; new interactive programs should use `tui`.
+The `profiles` array supports up to 32 entries. PowerShell uses the same template as any other program. Older `powershell`, `sandbox-tui` and `ai-agent-tui` formats are no longer accepted; migrate them to `tui`, specifying `command`, `args`, `required` and `optional` as in the example. The default profile uses `pwsh` from PATH and starts in the user's home directory when `cwd` is omitted.
 
 ## Inputs and substitutions
 

@@ -36,18 +36,15 @@ function createSessionController({sessionId,generation,startRuntime,verifyRuntim
   }
   function acceptLocalConfirmation(value) {
     if (state !== 'AWAITING_AUTHORIZATION') return denied('invalid_state');
-    const template=value?.profileKind==='template';
-    if (!value || !['local_confirmation','local_selection'].includes(value.status) || value.sessionId !== sessionId || value.generation !== generation ||
+    if (!value || value.status!=='local_selection' || value.sessionId !== sessionId || value.generation !== generation ||
         typeof value.profileId !== 'string' || !value.profileId || typeof value.workspace !== 'string' || !value.workspace ||
-        !(template?(value.readiness==='process-started'&&value.access==='unrestricted'&&
+        !(value.profileKind==='template'&&value.readiness==='process-started'&&value.access==='unrestricted'&&
           typeof value.executable==='string'&&!!value.executable&&typeof value.cwd==='string'&&!!value.cwd&&value.inputs&&typeof value.inputs==='object'&&!Array.isArray(value.inputs)&&
-          Object.values(value.inputs).every(x=>typeof x==='string'||Array.isArray(x)&&x.every(y=>typeof y==='string'))&&Array.isArray(value.args)&&value.args.every(x=>typeof x==='string')):
-          value.profileId==='mxcshell'?['ro','rw'].includes(value.access):value.access==='unrestricted'&&typeof value.session==='string'&&Array.isArray(value.args)&&value.args.every(x=>typeof x==='string')) || !Array.isArray(value.readonly) ||
+          Object.values(value.inputs).every(x=>typeof x==='string'||Array.isArray(x)&&x.every(y=>typeof y==='string'))&&Array.isArray(value.args)&&value.args.every(x=>typeof x==='string')) || !Array.isArray(value.readonly) ||
         value.readonly.length > 8 || value.readonly.some(item=>typeof item !== 'string' || !item)) return denied('invalid_confirmation');
     authorization=Object.freeze({sessionId,generation,profileId:value.profileId,workspace:value.workspace,
-      access:value.access,readonly:Object.freeze([...value.readonly]),...(template?{profileKind:'template',readiness:value.readiness,executable:value.executable,cwd:value.cwd,
-        inputs:Object.freeze(Object.fromEntries(Object.entries(value.inputs).map(([key,item])=>[key,Array.isArray(item)?Object.freeze([...item]):item]))),args:Object.freeze([...value.args])}:
-        value.profileId==='mxcshell'?{}:{session:value.session,args:Object.freeze([...value.args])})});
+      access:value.access,readonly:Object.freeze([...value.readonly]),profileKind:'template',readiness:value.readiness,executable:value.executable,cwd:value.cwd,
+      inputs:Object.freeze(Object.fromEntries(Object.entries(value.inputs).map(([key,item])=>[key,Array.isArray(item)?Object.freeze([...item]):item]))),args:Object.freeze([...value.args])});
     state='STARTING_RUNTIME';
     return status();
   }

@@ -3,8 +3,9 @@
     {
       "id": 0,
       "name": "default",
-      "type": "powershell",
-      "command": "",
+      "type": "tui",
+      "command": "pwsh",
+      "args": [],
       "required": {},
       "optional": {}
     },

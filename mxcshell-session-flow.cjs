@@ -4,7 +4,6 @@ const os=require('node:os');
 const {randomBytes,randomUUID}=require('node:crypto');
 const {stripVTControlCharacters,isDeepStrictEqual}=require('node:util');
 const {createSessionController}=require('./session-controller.cjs');
-const {validateSelection}=require('./local-authorization.cjs');
 const {requestRemoteApproval}=require('./remote-approval.cjs');
 const {TerminalState}=require('./terminal-state.cjs');
 const {TerminalReader}=require('./terminal-read.cjs');
@@ -14,7 +13,7 @@ const {TerminalReader}=require('./terminal-read.cjs');
 // default. The existing host-shell bridge is not connected to this flow.
 function createMxcshellSessionFlow({deploymentDirectory,server,requestAuthorization,
   verifyLocalOrigin=async()=>false,startRuntime=()=>{throw Error('Runtime unavailable.');},
-  verifyRuntime=async()=>false,onApprovalRejected=()=>{},agentProfiles=[],profilesConfigured=false,approvalMode='elicitation',localTimeoutMs=300000,approvalTimeoutMs=60000,activationTimeoutMs=180000,cols=80,rows=25}={}) {
+  verifyRuntime=async()=>false,onApprovalRejected=()=>{},agentProfiles=[],approvalMode='elicitation',localTimeoutMs=300000,approvalTimeoutMs=60000,activationTimeoutMs=180000,cols=80,rows=25}={}) {
   if(typeof deploymentDirectory!=='string'||!path.isAbsolute(deploymentDirectory)||
      (requestAuthorization!==undefined&&typeof requestAuthorization!=='function')||
      typeof verifyLocalOrigin!=='function'||typeof startRuntime!=='function'||typeof verifyRuntime!=='function'||typeof onApprovalRejected!=='function'||!['elicitation','host_tool'].includes(approvalMode)||
@@ -64,8 +63,7 @@ function createMxcshellSessionFlow({deploymentDirectory,server,requestAuthorizat
   function statusWithActivation(){
     if(!pendingActivation||controller.status().state!=='AWAITING_APP_ACTIVATION')return status();
     const a=pendingActivation.authorization;
-    const template=a.profileKind==='template';
-    return {...status(),runtime_verification:'process_started_only',activation:{sessionId:a.sessionId,generation:a.generation,workspace:a.workspace,access:a.access,readonly:[...a.readonly],...(template?{profileId:a.profileId,inputs:a.inputs,args:a.args,executable:a.executable,cwd:a.cwd,readiness:a.readiness}:a.profileId==='mxcshell'?{}:{profileId:a.profileId,session:a.session})}};
+    return {...status(),runtime_verification:'process_started_only',activation:{sessionId:a.sessionId,generation:a.generation,workspace:a.workspace,access:a.access,readonly:[...a.readonly],profileId:a.profileId,inputs:a.inputs,args:a.args,executable:a.executable,cwd:a.cwd,readiness:a.readiness}};
   }
   function revoke(){clearActivation();abort.abort();controller.revoke();return status();}
   function reject(value){reason=value;controller.revoke();return status();}
@@ -85,10 +83,10 @@ function createMxcshellSessionFlow({deploymentDirectory,server,requestAuthorizat
     let timeout=false;
     const timer=setTimeout(()=>{timeout=true;abort.abort();},localTimeoutMs);
     try{
-      const confirmation=await interruptible(()=>requestAuthorization({sessionId,generation,deploymentDirectory,agentProfiles,profilesConfigured,signal:abort.signal}));
+      const confirmation=await interruptible(()=>requestAuthorization({sessionId,generation,deploymentDirectory,agentProfiles,signal:abort.signal}));
       if(controller.status().state!=='AWAITING_AUTHORIZATION')return status();
       if(abort.signal.aborted)return reject(timeout?'local_authorization_timeout':'cancelled');
-      if(!['local_confirmation','local_selection'].includes(confirmation?.status))return reject('local_authorization_cancelled');
+      if(confirmation?.status!=='local_selection')return reject('local_authorization_cancelled');
       // Input ownership is a separate condition; a TTY or a confirmation
       // object does not prove that the local user actually made the choice.
       const trusted=await interruptible(()=>verifyLocalOrigin({confirmation,signal:abort.signal}));
@@ -96,15 +94,7 @@ function createMxcshellSessionFlow({deploymentDirectory,server,requestAuthorizat
       if(abort.signal.aborted)return reject(timeout?'local_authorization_timeout':'cancelled');
       if(trusted!==true)return reject('local_confirmation_untrusted');
       let checked;
-      const selected=agentProfiles.find(profile=>profile.id===confirmation.profileId);
-      if(selected?.type==='tui'){
-        checked=require('./profile-template.cjs').validateTemplateSelection(confirmation,agentProfiles);
-      }else if(confirmation.profileId==='mxcshell'){
-        const configured=agentProfiles.find(profile=>profile.id==='mxcshell'&&profile.type==='sandbox-tui');
-        if(profilesConfigured&&!configured)throw Error('MXCShell profile is not configured.');
-        const deployment=configured?path.dirname(require('./agent-tui-profile.cjs').resolveExecutable(configured.command)):deploymentDirectory;
-        checked=validateSelection(confirmation,deployment);
-      }else checked=require('./agent-tui-profile.cjs').validateAgentSelection(confirmation,agentProfiles);
+      checked=require('./profile-template.cjs').validateTemplateSelection(confirmation,agentProfiles);
       const accepted=controller.acceptLocalConfirmation({...confirmation,...checked});
       if(accepted.status==='rejected')return reject('invalid_local_confirmation');
       profileInfo={profileId:confirmation.profileId,workspace:checked.workspace,access:checked.access};
@@ -134,8 +124,7 @@ function createMxcshellSessionFlow({deploymentDirectory,server,requestAuthorizat
     if(approvalMode!=='host_tool'||!pendingActivation||controller.status().state!=='AWAITING_APP_ACTIVATION')return {status:'rejected',reason:'session_not_awaiting_activation'};
     const a=pendingActivation.authorization;
     if(!value||value.sessionId!==a.sessionId||value.generation!==a.generation||value.workspace!==a.workspace||value.access!==a.access||!Array.isArray(value.readonly)||JSON.stringify(value.readonly)!==JSON.stringify(a.readonly)||
-      (a.profileKind==='template'?(value.profileId!==a.profileId||value.executable!==a.executable||value.cwd!==a.cwd||value.readiness!==a.readiness||!isDeepStrictEqual(value.inputs,a.inputs)||!isDeepStrictEqual(value.args,a.args)):
-      a.profileId!=='mxcshell'&&(value.profileId!==a.profileId||value.session!==a.session)))return {status:'rejected',reason:'activation_context_mismatch'};
+      value.profileId!==a.profileId||value.executable!==a.executable||value.cwd!==a.cwd||value.readiness!==a.readiness||!isDeepStrictEqual(value.inputs,a.inputs)||!isDeepStrictEqual(value.args,a.args))return {status:'rejected',reason:'activation_context_mismatch'};
     const challenge=pendingActivation.challenge;clearActivation();
     const result=controller.resolveApproval({...challenge,action:'accept'});
     return result.state==='READY'?{...status(),status:'accepted'}:{...status(),status:'rejected',reason:'activation_failed'};

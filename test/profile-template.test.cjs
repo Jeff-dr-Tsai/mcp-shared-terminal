@@ -7,7 +7,6 @@ const {validateTemplateSelection,startTemplateProfile}=require('../profile-templ
 const {runLocalProfileSetup}=require('../local-profile-setup.cjs');
 const {createMxcshellSessionFlow}=require('../mxcshell-session-flow.cjs');
 const {createProtectedMcp}=require('../protected-mcp.cjs');
-const {startLegacyMxcshell}=require('../local-mxcshell-session.cjs');
 function fixture(t){const dir=fs.mkdtempSync(path.join(os.tmpdir(),'template-profile-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
   const workspace=path.join(dir,'workspace with spaces'),ref=path.join(dir,'reference with spaces'),ref2=path.join(dir,'reference,with,commas');fs.mkdirSync(workspace);fs.mkdirSync(ref);fs.mkdirSync(ref2);
   const executable=path.join(dir,'mxcshell.exe');fs.writeFileSync(executable,'test');
@@ -51,15 +50,6 @@ test('MXCShell template passes inputs through without Worker or program-specific
   assert.deepEqual(selected.args,['open','--workspace',path.join(f.dir,'missing'),'--access','not-a-mode']);
   const calls=[];startTemplateProfile(selected,profile,{spawnPty:(...args)=>{calls.push(args);return {};}});
   assert.deepEqual(calls[0][1],selected.args);assert.ok(!calls[0][1].includes('--verify-worker'));
-});
-
-test('legacy MXCShell launcher also starts without a Worker check or extra readiness arguments',t=>{
-  const f=fixture(t),calls=[];
-  const auth={workspace:f.workspace,access:'ro',readonly:[f.ref]};
-  const launched=startLegacyMxcshell(auth,f.executable,{env:{SHARED_TERMINAL_API_KEY:'secret'},spawnPty:(...args)=>{calls.push(args);return {};}});
-  assert.equal(launched.profileId,'mxcshell');
-  assert.deepEqual(calls[0][1],['open','--workspace',f.workspace,'--access','ro','--readonly',f.ref]);
-  assert.equal(calls[0][2].env.SHARED_TERMINAL_API_KEY,undefined);
 });
 
 test('rejects unresolved placeholders and invalid readiness definitions at load time',t=>{

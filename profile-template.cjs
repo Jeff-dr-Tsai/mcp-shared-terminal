@@ -102,7 +102,7 @@ function validateTemplateSelection(value,profiles){
   const readiness='process-started',workspace=cwd,access='unrestricted',readonly=[];
   return {profileKind:'template',profileId:profile.id,workspace,access,readonly,inputs,args,executable,cwd,readiness};
 }
-async function setupTemplateProfile({ask,show,sessionId,generation,signal,confirmationMode='local',profile}){
+async function setupTemplateProfile({ask,show,sessionId,generation,signal,profile}){
   const values={};
   const question=async prompt=>{if(signal?.aborted)throw Object.assign(Error('Cancelled'),{name:'AbortError'});const answer=await ask(prompt,signal);if(signal?.aborted)throw Object.assign(Error('Cancelled'),{name:'AbortError'});return answer.trim();};
   show(`Shared Terminal 本機設定 — 遠端輸入尚未開放\nRuntime: ${profile.id}\n輸入 cancel 可取消。`,'intro');
@@ -119,11 +119,10 @@ async function setupTemplateProfile({ask,show,sessionId,generation,signal,confir
     }
   }
   const checked=validateTemplateSelection({profileId:profile.id,inputs:values},[profile]);
-  show(`${confirmationMode==='local'?'請確認本次設定':'本次設定，請在 ChatGPT 確認啟用'}：\nSession: ${sessionId}\nRuntime: ${profile.id}\n程式: ${checked.executable}\n參數: ${JSON.stringify(checked.args)}\n目錄: ${checked.workspace}\n存取: ${checked.access}`,'summary');
-  if(confirmationMode==='local'&&(await question('輸入 AUTHORIZE 確認本機授權；其他內容取消：'))!=='AUTHORIZE')return {status:'cancelled'};
+  show(`本次設定，請在 MCP 用戶端確認啟用：\nSession: ${sessionId}\nRuntime: ${profile.id}\n程式: ${checked.executable}\n參數: ${JSON.stringify(checked.args)}\n目錄: ${checked.workspace}\n存取: ${checked.access}`,'summary');
   const rechecked=validateTemplateSelection({profileId:profile.id,inputs:values},[profile]);
   if(!isDeepStrictEqual(checked,rechecked))throw Error('Profile 設定在確認期間改變。');
-  return {status:confirmationMode==='local'?'local_confirmation':'local_selection',sessionId,generation,...rechecked};
+  return {status:'local_selection',sessionId,generation,...rechecked};
 }
 function startTemplateProfile(selection,profile,{spawnPty,env=process.env,cols=80,rows=25}={}){
   const checked=validateTemplateSelection(selection,[profile]);

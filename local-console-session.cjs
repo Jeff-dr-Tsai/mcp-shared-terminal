@@ -42,7 +42,7 @@ function createLocalConsoleSession({ownerPath=path.join(__dirname,'local-console
     if(state==='starting'){
       if(value.type!=='ready')return fail();
       state='setup';
-      try{send({type:'start',deploymentDirectory:context.deploymentDirectory,agentProfiles:context.agentProfiles||[],profilesConfigured:context.profilesConfigured===true});}catch{fail();}
+      try{send({type:'start',deploymentDirectory:context.deploymentDirectory,agentProfiles:context.agentProfiles||[]});}catch{fail();}
       return;
     }
     if(value.channel!==channel||value.sessionId!==context.sessionId||value.generation!==context.generation)return fail();

@@ -6,18 +6,21 @@ const {Client}=require('@modelcontextprotocol/sdk/client/index.js');
 const {InMemoryTransport}=require('@modelcontextprotocol/sdk/inMemory.js');
 const {createProtectedMcp}=require('../protected-mcp.cjs');
 const {createMxcshellSessionFlow}=require('../mxcshell-session-flow.cjs');
+const {normalizeTemplate,validateTemplateSelection}=require('../profile-template.cjs');
+
+function makeProfile(id,name){return normalizeTemplate({id,name,type:'tui',command:process.execPath,args:['${session...}'],cwd:'${location}',required:{location:{prompt:'Location: '}},optional:{session:{prompt:'Session: '}}});}
+function selection(ctx,profile,workspace,session=''){return {status:'local_selection',sessionId:ctx.sessionId,generation:ctx.generation,...validateTemplateSelection({profileId:profile.id,inputs:{location:workspace,session}},[profile])};}
 
 test('multiple sessions isolate activation, input, output and closing',async t=>{
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'shared-multi-'));
   t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
   const workspace=path.join(dir,'workspace'),deployment=path.join(dir,'runtime');fs.mkdirSync(workspace);fs.mkdirSync(deployment);
-  const profile={id:'google-antigravity-cli',type:'ai-agent-tui',command:'agy'},terminals=[];
+  const profiles=[makeProfile(1,'mxcshell'),makeProfile(2,'google-antigravity-cli')],terminals=[];
   const sessionFactory=({server})=>{
     const index=terminals.length,terminal={writes:[],exit:[],data:[],onData(fn){this.data.push(fn);return {dispose(){}};},onExit(fn){this.exit.push(fn);},write(v){this.writes.push(v);},kill(){for(const fn of this.exit)fn({exitCode:1});}};
     terminals.push(terminal);
-    return createMxcshellSessionFlow({server,deploymentDirectory:deployment,agentProfiles:[profile],approvalMode:'host_tool',verifyLocalOrigin:async()=>true,verifyRuntime:async()=>true,
-      requestAuthorization:async ctx=>index===1?{status:'local_selection',sessionId:ctx.sessionId,generation:ctx.generation,profileId:profile.id,workspace,session:'agy --conversation=example'}:
-        {status:'local_selection',sessionId:ctx.sessionId,generation:ctx.generation,profileId:'mxcshell',workspace,access:'ro',readonly:[]},
+    return createMxcshellSessionFlow({server,deploymentDirectory:deployment,agentProfiles:profiles,approvalMode:'host_tool',verifyLocalOrigin:async()=>true,verifyRuntime:async()=>true,
+      requestAuthorization:async ctx=>selection(ctx,profiles[index===1?1:0],workspace,index===1?'--conversation=example':''),
       startRuntime:selection=>({profileId:selection.profileId,ready:false,terminal})});
   };
   const server=createProtectedMcp({sessionFactory,multiSession:true}),client=new Client({name:'multi-session-test',version:'1'});
@@ -48,8 +51,8 @@ test('cancelling one pending local setup does not cancel another',async t=>{
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'shared-multi-pending-'));
   t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
   const workspace=path.join(dir,'workspace'),deployment=path.join(dir,'runtime');fs.mkdirSync(workspace);fs.mkdirSync(deployment);
-  const pending=[];
-  const sessionFactory=({server})=>createMxcshellSessionFlow({server,deploymentDirectory:deployment,approvalMode:'host_tool',verifyLocalOrigin:async()=>true,verifyRuntime:async()=>true,
+  const pending=[],profile=makeProfile(1,'mxcshell');
+  const sessionFactory=({server})=>createMxcshellSessionFlow({server,deploymentDirectory:deployment,agentProfiles:[profile],approvalMode:'host_tool',verifyLocalOrigin:async()=>true,verifyRuntime:async()=>true,
     requestAuthorization:ctx=>new Promise(resolve=>pending.push({ctx,resolve})),
     startRuntime:()=>({profileId:'mxcshell',ready:false,terminal:{onData(){return {dispose(){}};},onExit(){},write(){},kill(){}}})});
   const server=createProtectedMcp({sessionFactory,multiSession:true}),client=new Client({name:'multi-pending-test',version:'1'});
@@ -62,7 +65,7 @@ test('cancelling one pending local setup does not cancel another',async t=>{
   assert.equal((await call('list_terminals')).sessions.length,2);
   assert.equal((await call('close_terminal',{sessionId:pending[0].ctx.sessionId})).state,'TERMINATED');
   assert.equal((await first).state,'TERMINATED');
-  const ctx=pending[1].ctx;pending[1].resolve({status:'local_selection',sessionId:ctx.sessionId,generation:ctx.generation,profileId:'mxcshell',workspace,access:'ro',readonly:[]});
+  const ctx=pending[1].ctx;pending[1].resolve(selection(ctx,profile,workspace));
   assert.equal((await second).state,'AWAITING_APP_ACTIVATION');
   await call('close_terminal',{sessionId:ctx.sessionId});
 });
