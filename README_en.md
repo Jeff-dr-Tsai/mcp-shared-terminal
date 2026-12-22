@@ -13,7 +13,7 @@ Shared Terminal starts locally configured programs in Windows Terminal tabs and 
 ## How collaboration works
 
 1. An MCP client calls `open_terminal`. A local Windows Terminal tab opens, and the person selects a profile and supplies its inputs.
-2. Shared Terminal starts the configured program and returns `AWAITING_APP_ACTIVATION`. The client calls `activate_terminal` with the exact returned `activation` object. Remote reads and input are blocked before activation.
+2. Shared Terminal starts the configured program and returns `AWAITING_APP_ACTIVATION`. The client calls `activate_terminal` with the exact returned `activation` object, triggering a local Windows notification. Remote reads and input remain blocked unless the person selects “核准一次” (Approve once); denial, dismissal, timeout or notification failure does not activate the session.
 3. The person and authorized clients can interact with that session. Use `read_terminal` with `view: "screen"` for the rendered visible screen, or `view: "history"` for bounded raw PTY output. Keep each reader's `next_cursor` separately and use `sessionId` to select a session.
 4. `list_terminals`, `terminal_status` and `close_terminal` manage sessions. Up to eight concurrent sessions share a dedicated Windows Terminal window, each in its own tab.
 
@@ -32,11 +32,12 @@ In PowerShell, from this project directory:
 
 ```powershell
 npm ci
+pwsh -NoProfile -File ./scripts/Install-ActivationToast.ps1
 npm test
 npm run check:mcp
 ```
 
-`check:mcp` performs a stdio initialize and tool-list handshake without opening a terminal. To connect a local stdio MCP client, configure its command as `node` and its argument as the **absolute path** to `server.cjs`, for example:
+The install script downloads and verifies BurntToast 1.1.0 in this project's `.private` directory; it does not install a global module. Windows notifications and an interactive desktop must be available: activation fails closed if the module is missing or notifications are disabled. `check:mcp` performs a stdio initialize and tool-list handshake without opening a terminal. To connect a local stdio MCP client, configure its command as `node` and its argument as the **absolute path** to `server.cjs`, for example:
 
 ```json
 {
@@ -70,7 +71,7 @@ The template controls the program and initial arguments, not what the program do
 
 ## Trust model
 
-The local controller trusts processes running as the same Windows account. Any client able to invoke the MCP server may request activation. The server cannot prove that a person saw or clicked an App confirmation; an MCP client can apply a policy that asks, remembers, auto-approves, or denies. Protect access to the server and configure client permissions to suit your environment. Client confirmation does not itself sandbox the target program.
+The local controller trusts processes running as the same Windows account. Any client able to invoke the MCP server may request activation, but every activation also requires approval through a local Windows notification. A notification waits up to 45 seconds; requests from multiple sessions are displayed one at a time. Closing a terminal or cancelling a request prevents a late approval. The notification shows the profile and operation; the local terminal setup summary shows the full configuration. Same-account programs and desktop automation remain inside the trust boundary. The server cannot prove that a person saw or clicked an App confirmation; an MCP client can apply a policy that asks, remembers, auto-approves, or denies. Confirmation does not itself sandbox the target program.
 
 ## Development and license
 

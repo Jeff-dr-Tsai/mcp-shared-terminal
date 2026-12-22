@@ -121,12 +121,17 @@ function createMxcshellSessionFlow({deploymentDirectory,server,requestAuthorizat
     opening=run().catch(()=>reject('session_failed')).finally(()=>{opened=true;});
     return opening;
   }
-  function activate(value){
+  function checkActivation(value){
     if(approvalMode!=='host_tool'||!pendingActivation||controller.status().state!=='AWAITING_APP_ACTIVATION')return {status:'rejected',reason:'session_not_awaiting_activation'};
     const a=pendingActivation.authorization;
     const worker=getRuntimeEvidence();
     if(!value||value.sessionId!==a.sessionId||value.generation!==a.generation||value.workspace!==(worker?worker.workspace:a.workspace)||!isDeepStrictEqual(value.worker,worker||undefined)||!Array.isArray(value.readonly)||JSON.stringify(value.readonly)!==JSON.stringify(a.readonly)||
       value.profileId!==a.profileId||value.executable!==a.executable||value.cwd!==a.cwd||value.readiness!==a.readiness||!isDeepStrictEqual(value.inputs,a.inputs)||!isDeepStrictEqual(value.args,a.args))return {status:'rejected',reason:'activation_context_mismatch'};
+    return {status:'valid'};
+  }
+  function activate(value){
+    const checked=checkActivation(value);
+    if(checked.status!=='valid')return checked;
     const challenge=pendingActivation.challenge;clearActivation();
     const result=controller.resolveApproval({...challenge,action:'accept'});
     return result.state==='READY'?{...status(),status:'accepted'}:{...status(),status:'rejected',reason:'activation_failed'};
@@ -151,7 +156,7 @@ function createMxcshellSessionFlow({deploymentDirectory,server,requestAuthorizat
       return state.cursorLine();
     }catch{return null;}finally{clearTimeout(timer);}
   }
-  return Object.freeze({open,status,revoke,activate,sendLine:text=>controller.sendLine(text),
+  return Object.freeze({open,status,revoke,checkActivation,activate,sendLine:text=>controller.sendLine(text),
     readTerminal,resizeLocal,localCursorLine,
     readArtifact:()=>({status:'rejected',reason:'artifact_disabled'})});
 }

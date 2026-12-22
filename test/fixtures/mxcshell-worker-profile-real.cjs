@@ -22,7 +22,9 @@ async function main(){
       }else if(value.type==='attach')send({...base,type:'attached'});else if(value.type==='close')close();
     }});child.stdin.on('end',close);setImmediate(()=>send({type:'ready'}));return child;
   }
-  const server=createProtectedMcp({sessionFactory:options=>createLocalMxcshellSession({...options,agentProfiles:[profile],profilesConfigured:true,spawnConsole}),multiSession:true});
+  const humanToast=process.argv.includes('--human-toast');
+  const expected=process.argv.includes('--expect-deny')?'deny':'approve';
+  const server=createProtectedMcp({sessionFactory:options=>createLocalMxcshellSession({...options,agentProfiles:[profile],profilesConfigured:true,spawnConsole,...(humanToast?{}:{requestActivationApproval:async()=>({decision:'approve'})})}),multiSession:true});
   const client=new Client({name:'real-worker-profile-test',version:'1'}),[a,b]=InMemoryTransport.createLinkedPair();
   try{
     await Promise.all([server.connect(a),client.connect(b)]);
@@ -30,7 +32,14 @@ async function main(){
     const opened=await call('open_terminal');assert.equal(opened.state,'AWAITING_APP_ACTIVATION',JSON.stringify(opened));
     assert.equal(opened.runtime_verification,'worker_health_challenge');assert.equal(opened.worker.workspace,workspace);assert.equal(opened.worker.access,'ro');
     assert.equal((await call('send_line',{sessionId:opened.sessionId,text:'early'})).reason,'session_not_ready');
-    assert.equal((await call('activate_terminal',opened.activation)).state,'READY');
+    if(humanToast)console.log(`Synthetic session: waiting for a real Windows toast (${expected}).`);
+    const activation=await call('activate_terminal',opened.activation);
+    if(expected==='deny'){
+      assert.equal(activation.reason,'local_approval_denied',JSON.stringify(activation));
+      assert.equal((await call('send_line',{sessionId:opened.sessionId,text:'after-denial'})).reason,'session_not_ready');
+    }else{
+      assert.equal(activation.state,'READY',JSON.stringify(activation));assert.equal(activation.local_approval,'windows_toast');
+    }
     await call('close_terminal',{sessionId:opened.sessionId});
     console.log('Real Worker profile activation passed');
   }finally{await client.close();await server.close();const actual=fs.realpathSync(workspace);assert.equal(actual.toLowerCase(),workspace.toLowerCase());assert.equal(path.dirname(actual).toLowerCase(),base.toLowerCase());fs.rmSync(actual,{recursive:true,force:true});}

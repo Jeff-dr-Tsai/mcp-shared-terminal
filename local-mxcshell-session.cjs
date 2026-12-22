@@ -7,6 +7,7 @@ const {startTemplateProfile,validateTemplateSelection}=require('./profile-templa
 const {validateSelection}=require('./worker-scope.cjs');
 const {createMxcshellProfile}=require('./runtime-profile.cjs');
 const {createLocalReadinessGate}=require('./local-readiness-gate.cjs');
+const {requestLocalActivationApproval}=require('./local-activation-approval.cjs');
 
 function workerScope(selection,profile){
   if(!path.isAbsolute(profile.command)||!selection.declared_context)throw Error('Worker 驗證需要絕對程式路徑及 declared_context。');
@@ -25,9 +26,10 @@ function workerScope(selection,profile){
 
 // Composition for a locally trusted Windows account. The old remote host-shell
 // bridge must be retired before this factory can be enabled for real clients.
-function createLocalMxcshellSession({server,ownerPath,hiddenForTest=false,agentProfiles=[],spawnConsole,spawnPty,createReadinessGate=createLocalReadinessGate}={}){
+function createLocalMxcshellSession({server,ownerPath,hiddenForTest=false,agentProfiles=[],spawnConsole,spawnPty,createReadinessGate=createLocalReadinessGate,requestActivationApproval=requestLocalActivationApproval}={}){
   const deploymentDirectory=__dirname;
-  let flow,ended=false,readyGate=null,scope=null,evidence=null;
+  if(typeof requestActivationApproval!=='function')throw Error('Invalid local approval provider.');
+  let flow,ended=false,readyGate=null,scope=null,evidence=null,activationAbort=null,activationInProgress=false;
   const consoleSession=createLocalConsoleSession({ownerPath,hiddenForTest,spawnConsole,onLost:()=>session.revoke()});
   flow=createMxcshellSessionFlow({server,deploymentDirectory,agentProfiles,approvalMode:'host_tool',requestAuthorization:consoleSession.requestAuthorization,
     verifyLocalOrigin:async({confirmation,signal})=>{
@@ -61,7 +63,7 @@ function createLocalMxcshellSession({server,ownerPath,hiddenForTest=false,agentP
     onApprovalRejected:reason=>consoleSession.showFailure(reason==='unsupported'
       ? '遠端用戶端未宣告支援授權表單；尚未送出授權請求。遠端輸入仍關閉。'
       : '遠端授權未完成或已取消。遠端輸入仍關閉。')});
-  function revoke(){ended=true;readyGate?.dispose();const result=flow.revoke();consoleSession.dispose();return result;}
+  function revoke(){ended=true;activationAbort?.abort();readyGate?.dispose();const result=flow.revoke();consoleSession.dispose();return result;}
   async function open(){
     const result=await flow.open();
     if(['AWAITING_APP_ACTIVATION','READY'].includes(result.state)&&!ended){
@@ -74,11 +76,29 @@ function createLocalMxcshellSession({server,ownerPath,hiddenForTest=false,agentP
   }
   async function activate(value,{signal}={}){
     if(signal?.aborted||ended)return {status:'rejected',reason:'activation_cancelled'};
-    const line=await flow.localCursorLine();
-    if(signal?.aborted||ended)return {status:'rejected',reason:'activation_cancelled'};
-    const result=flow.activate(value);
-    if(result.status==='accepted'&&!ended)consoleSession.notify('已收到啟用呼叫；遠端輸入已開放。',line);
-    return result;
+    if(activationInProgress)return {status:'rejected',reason:'local_approval_in_progress'};
+    const snapshot=structuredClone(value),checked=flow.checkActivation(snapshot);
+    if(checked.status!=='valid')return checked;
+    activationInProgress=true;activationAbort=new AbortController();
+    const abort=()=>activationAbort?.abort();signal?.addEventListener('abort',abort,{once:true});
+    const watcher=setInterval(()=>{if(ended||flow.status().state!=='AWAITING_APP_ACTIVATION')abort();},200);watcher.unref();
+    try{
+      const line=await flow.localCursorLine();
+      if(signal?.aborted||ended||activationAbort.signal.aborted)return {status:'rejected',reason:'activation_cancelled'};
+      consoleSession.notify('等待 Windows 通知核准；遠端輸入尚未開放。',line);
+      let approval;
+      try{approval=await requestActivationApproval({profileId:flow.status().profileId,signal:activationAbort.signal});}
+      catch{return {status:'rejected',reason:'local_approval_failed'};}
+      if(signal?.aborted||ended||activationAbort.signal.aborted)return {status:'rejected',reason:'activation_cancelled'};
+      if(approval?.decision!=='approve'){
+        const reason=approval?.decision==='deny'?'local_approval_denied':approval?.decision==='timeout'?'local_approval_timeout':approval?.decision==='failed'?'local_approval_failed':'local_approval_not_accepted';
+        if(!ended)consoleSession.notify('Windows 通知未核准；遠端輸入仍關閉。',await flow.localCursorLine());
+        return {status:'rejected',reason};
+      }
+      const result=flow.activate(snapshot);
+      if(result.status==='accepted'&&!ended){consoleSession.notify('Windows 通知已核准；遠端輸入已開放。',line);return {...result,local_approval:'windows_toast'};}
+      return result;
+    }finally{clearInterval(watcher);signal?.removeEventListener('abort',abort);activationAbort=null;activationInProgress=false;}
   }
   const session=Object.freeze({open,activate,status:flow.status,revoke,sendLine:flow.sendLine,readTerminal:flow.readTerminal,readArtifact:flow.readArtifact});
   return session;

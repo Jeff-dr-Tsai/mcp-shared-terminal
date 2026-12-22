@@ -79,6 +79,6 @@ MXCShell Profile 可透過範例中的 `--verify-worker` 啟用一次 Worker 健
 
 驗證完成後，Activation 的 `workspace` 是核對過的 Worker 工作區，`cwd` 是 Controller 程序的起始目錄。`worker` 回報 `ro`／`rw`、唯讀參考、`mxc-processcontainer` 與 `worker_health_challenge`；驗證失敗、逾時或程序退出時不會開放遠端輸入。此結果依賴可信任的 Controller／Worker 執行檔及同帳號本機程式，只表示一次健康往返，不是對 OS 限制或所有後續操作的獨立證明。Controller 仍在宿主執行；未使用 sandbox 的程式可能擁有目前使用者的完整權限，安裝 MXCShell 不會自動隔離其他 Profile。移除 `--verify-worker` 後只確認程序啟動；舊的 `readiness` 欄位仍不支援。
 
-在 `activate_terminal` 之前，每個 Profile 的遠端讀取及輸入都保持關閉。用戶端可依自身政策確認或拒絕，伺服器無法驗證人員是否點選。啟動摘要、展開參數與輸入會包含在傳回用戶端的啟用資料中，請勿在 Profile 欄位輸入密碼或 API key。
+`activate_terminal` 會顯示本機 Windows 通知，按「核准一次」後才開放遠端讀取及輸入；拒絕、取消、逾時或顯示失敗均不會啟用。用戶端也可依自身政策確認或拒絕，伺服器無法驗證是否點選用戶端的確認。啟動摘要、展開參數與輸入會包含在傳回用戶端的啟用資料中，請勿在 Profile 欄位輸入密碼或 API key。
 
 所有程式都使用 `tui` 模板，PowerShell 也不例外。預設 Profile 的 `command` 是 `pwsh`、`args` 是空陣列；未設定 `cwd` 時從使用者主目錄啟動。舊版 `powershell`、`sandbox-tui` 和 `ai-agent-tui` 格式已不再支援，請改成 `tui`，並指定 `command`、`args`、`required` 和 `optional`；不需要互動欄位時使用空物件 `{}`。

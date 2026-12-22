@@ -13,7 +13,7 @@ Shared Terminal 會依本機 Profile 設定，在 Windows Terminal 頁籤中啟�
 ## 協作流程
 
 1. MCP 用戶端呼叫 `open_terminal`，本機會開啟 Windows Terminal 頁籤，由使用者選擇 Profile 並輸入設定。
-2. Shared Terminal 啟動設定的程式並回傳 `AWAITING_APP_ACTIVATION`。用戶端使用回傳的完整 `activation` 物件呼叫 `activate_terminal`；啟用前遠端讀取與輸入都會被拒絕。
+2. Shared Terminal 啟動設定的程式並回傳 `AWAITING_APP_ACTIVATION`。用戶端使用完整 `activation` 呼叫 `activate_terminal` 後，本機顯示 Windows 通知。按「核准一次」才開放遠端讀取與輸入；拒絕、關閉、逾時或通知無法顯示時不會啟用。
 3. 使用者與已授權的用戶端可以操作該 session。呼叫 `read_terminal` 時，使用 `view: "screen"` 讀取渲染後的可見畫面，或使用 `view: "history"` 讀取有容量限制的原始 PTY 輸出。每個讀取者各自保存 `next_cursor`，並用 `sessionId` 指定 session。
 4. 使用 `list_terminals`、`terminal_status` 和 `close_terminal` 管理 session。最多可同時建立 8 個 session，分別顯示在專用 Windows Terminal 視窗的不同頁籤中。
 
@@ -32,11 +32,12 @@ Shared Terminal 會依本機 Profile 設定，在 Windows Terminal 頁籤中啟�
 
 ```powershell
 npm ci
+pwsh -NoProfile -File ./scripts/Install-ActivationToast.ps1
 npm test
 npm run check:mcp
 ```
 
-`check:mcp` 會執行 stdio 初始化及工具清單握手，不會開啟終端。若要連接本機 stdio MCP 用戶端，請將 command 設為 `node`，並將 `server.cjs` 的**絕對路徑**作為參數，例如：
+安裝腳本會下載並驗證 BurntToast 1.1.0，安裝在本專案 `.private` 目錄，不會安裝全域模組。Windows 通知功能及互動式桌面必須可用；缺少模組或通知被停用時，遠端啟用會被拒絕。`check:mcp` 會執行 stdio 初始化及工具清單握手，不會開啟終端。若要連接本機 stdio MCP 用戶端，請將 command 設為 `node`，並將 `server.cjs` 的**絕對路徑**作為參數，例如：
 
 ```json
 {
@@ -70,7 +71,7 @@ npm run check:mcp
 
 ## 信任範圍
 
-本機控制程序信任以相同 Windows 帳號執行的程式。能呼叫此 MCP server 的用戶端都可能要求啟用 session。server 無法證明使用者是否看到或點選 App 確認；MCP 用戶端的政策可能詢問、記住選擇、自動核准或拒絕。請保護 server 的存取權，並依環境設定用戶端權限。用戶端確認本身不會將目標程式放入 sandbox。
+本機控制程序信任以相同 Windows 帳號執行的程式。能呼叫此 MCP server 的用戶端都可能要求啟用 session；每次啟用還需要本機 Windows 通知核准。通知最多等待 45 秒，多個 session 的通知依序顯示；終端關閉或呼叫取消後不會接受延遲的核准。通知顯示 Profile 與操作名稱，完整設定可在本機終端的設定摘要查看。同帳號程式或桌面自動化仍在信任範圍內。server 無法證明使用者是否看到或點選 App 確認；MCP 用戶端的政策可能詢問、記住選擇、自動核准或拒絕。確認本身不會將目標程式放入 sandbox。
 
 ## 開發與授權
 
