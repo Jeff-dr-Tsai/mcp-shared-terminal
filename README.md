@@ -8,7 +8,7 @@ Shared Terminal 會依本機 Profile 設定，在 Windows Terminal 頁籤中啟�
 
 > **安全提醒：** Shared Terminal 本身不是 sandbox。當 Agent 操作未受限制的 PowerShell 或其他未受隔離的程式時，可能取得執行程式的 Windows 使用者完整權限，包括讀取、修改或刪除檔案，以及執行程式的能力，風險很高。請只連接信任的用戶端；需要限制 Agent 存取權限時，請另外設定 sandbox。
 >
-> 選用的 MXCShell Profile 是為了接入工作區 sandbox 與存取模式而提供。MXCShell 必須獨立安裝及設定；Shared Terminal 不會驗證 sandbox 或其限制是否正常運作。安裝 MXCShell 並不會自動隔離預設 PowerShell 或其他 Profile。請勿在 Profile 提示或終端指令中輸入機密資料：用戶端可能會收到終端內容、輸入值及展開後的參數。
+> 選用的 MXCShell Profile 可在啟動時驗證一次 Worker 健康往返。這不證明所有後續操作的隔離限制，Controller 仍在宿主執行。MXCShell 必須獨立安裝及設定；安裝它不會自動隔離 PowerShell 或其他 Profile。請勿在 Profile 提示或終端指令中輸入機密資料：用戶端可能會收到終端內容、輸入值及展開後的參數。
 
 ## 協作流程
 
@@ -56,7 +56,7 @@ npm run check:mcp
 如果你使用舊版設定，請將 `powershell`、`ai-agent-tui` 或 `sandbox-tui` Profile 改成 `tui` 模板；這些舊格式已不再支援。遷移方式見 [Profile 模板說明](docs/profile-template-guide.md)。
 
 - `default`：開啟 PowerShell，使用目前 Windows 使用者的權限。
-- `mxcshell`：使用通用 `tui` 模板接入 [MXCShell](https://github.com/Jeff-dr-Tsai/mxcshell) 的工作區 sandbox 和存取模式，將工作區、存取模式及選填的參考目錄傳給另行安裝的 MXCShell。請依 MXCShell 的說明部署主程式和 Worker。Shared Terminal **不會驗證** Worker、隔離狀態或實際套用的權限。
+- `mxcshell`：使用通用 `tui` 模板接入 [MXCShell](https://github.com/Jeff-dr-Tsai/mxcshell)。範例的 `--verify-worker` 要求將 `command` 改成支援該功能的 MXCShell 絕對路徑，並依 MXCShell 的說明部署 Worker。成功後回報核對過的 Worker 工作區與一次健康檢查結果；詳見[設定說明](docs/profile-template-guide.md)。
 - `google-antigravity-cli`：使用 `agy` 互動式 CLI 的範例。它會詢問工作目錄和選填的啟動參數；後者留空時直接啟動 `agy`。請依實際安裝的 CLI 確認指令和旗標。
 
 模板負責指定程式與初始參數，不控制程式啟動後的行為。`cwd` 只設定起始工作目錄，並非存取權限邊界。變數、選填群組、`repeat`、限制及工作目錄的詳細用法，請參閱 [Profile 模板說明](docs/profile-template-guide.md)。
@@ -66,7 +66,7 @@ npm run check:mcp
 - `screen` cursor 分頁讀取的是**目前可見畫面**，不是完整回答。`changed: false` 只代表畫面快照沒有改變，不代表任務已完成。較長的回答可能捲出畫面；需要完整報告時，請使用適當的外部檔案交付方式。
 - `history` cursor 分頁讀取保留下來的原始 PTY 資料，包含控制序列與重繪。如果資料已被淘汰，`gap: true` 表示紀錄有缺口；`has_more` 只代表目前檢視範圍是否還有資料。cursor 與 session、epoch 和 view 綁定。
 - `read_artifact` 目前停用。系統不提供任務完成事件或特定 Agent 的活動偵測。`send_line` 每次接受一行文字，不接受任意控制按鍵序列。
-- 每個 session 都由本機設定的 Profile 啟動。橋接程式只確認程序已啟動，不確認應用程式、Worker、sandbox 或 Agent 是否已準備就緒。
+- 每個 session 都由本機設定的 Profile 啟動。一般 Profile 只確認程序已啟動；使用 `--verify-worker` 的 MXCShell Profile 另外要求一次 Worker 健康檢查。這些檢查不代表應用程式或 Agent 的任務已完成。
 
 ## 信任範圍
 

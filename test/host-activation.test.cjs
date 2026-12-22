@@ -32,7 +32,7 @@ test('local setup requires no AUTHORIZE; activation is bound and blocks prior in
   const f=setup(t),s=await connect(t,f);const opening=s.call('open_terminal');await s.prompt.promise;
   assert.equal((await s.call('send_line',{text:'early'})).error,true);s.answer.resolve('1');
   const waiting=await opening;assert.equal(waiting.state,'AWAITING_APP_ACTIVATION');
-  assert.equal(waiting.approval_basis,'app_policy_unverified');assert.equal(s.prompts.some(p=>p.includes('AUTHORIZE')),false);
+  assert.equal(waiting.approval_basis,'client_policy_unverified');assert.equal(s.prompts.some(p=>p.includes('AUTHORIZE')),false);
   assert.equal('challenge' in waiting,false);assert.equal('nonce' in waiting.activation,false);
   assert.equal((await s.call('send_line',{text:'not queued'})).error,true);
   assert.equal((await s.call('read_terminal',{view:'screen'})).error,true);
@@ -40,10 +40,9 @@ test('local setup requires no AUTHORIZE; activation is bound and blocks prior in
   assert.equal((await s.call('activate_terminal',{...activation,sessionId:'shared-ps-Zz1234'})).reason,'activation_context_mismatch');
   assert.equal((await s.call('activate_terminal',{...activation,workspace:f.deployment})).reason,'activation_context_mismatch');
   assert.equal((await s.call('activate_terminal',{...activation,generation:'00000000-0000-0000-0000-000000000000'})).reason,'activation_context_mismatch');
-  assert.equal((await s.call('activate_terminal',{...activation,access:'rw'})).reason,'activation_context_mismatch');
   assert.equal((await s.call('activate_terminal',{...activation,readonly:[f.deployment]})).reason,'activation_context_mismatch');
   assert.equal((await s.call('send_line',{text:'still blocked'})).error,true);
-  const active=await s.call('activate_terminal',activation);assert.equal(active.state,'READY');assert.equal(active.approval_basis,'app_policy_unverified');
+  const active=await s.call('activate_terminal',activation);assert.equal(active.state,'READY');assert.equal(active.approval_basis,'client_policy_unverified');
   assert.equal((await s.call('activate_terminal',activation)).reason,'session_not_awaiting_activation');
   assert.equal((await s.call('send_line',{text:'new command'})).status,'accepted');assert.deepEqual(f.terminal.writes,['new command\r']);
   await s.call('close_terminal');assert.equal((await s.call('send_line',{text:'later'})).error,true);

@@ -69,8 +69,16 @@ second.txt
 
 TUI 執行需要 Node.js、`node-pty`、畫面解析器及 Windows Terminal。一般 `tui` 僅確認程序已啟動，不代表 CLI 已登入、準備完成或處於沙箱中。不同 CLI 的參數、互動方式與相依套件仍須分別確認。
 
-MXCShell Profile 用來接入 [MXCShell](https://github.com/Jeff-dr-Tsai/mxcshell) 的工作區 sandbox 與存取模式；MXCShell 由模板接收參數，並自行處理工作區及 Worker。Shared Terminal 不驗證隔離是否正常運作，也不會加入 MXCShell 專用參數。未使用 sandbox 時，操作 PowerShell 或其他未受限制程式的 AI 可能取得目前 Windows 使用者的完整權限，風險很高；安裝 MXCShell 也不會自動隔離其他 Profile。舊設定如果包含 `readiness`，請刪除該欄位，否則會在載入時報錯。
+MXCShell Profile 可透過範例中的 `--verify-worker` 啟用一次 Worker 健康檢查。請將 `command` 換成支援該旗標的 [MXCShell](https://github.com/Jeff-dr-Tsai/mxcshell) 可執行檔絕對路徑，並將 Worker 放在它的同一個目錄。範例包含 `declared_context`，將工作區、模式與重複參考目錄對應到輸入欄位：
 
-在 `activate_terminal` 之前，每個 Profile 的遠端讀取及輸入都保持關閉。ChatGPT 工具確認由 App 權限政策控制，伺服器無法驗證人員是否點選。啟動摘要、展開參數與輸入會包含在傳回 App 的啟用資料中，請勿在 Profile 欄位輸入密碼或 API key。
+```json
+"declared_context": { "workspace": "location", "access": "access", "readonly": "references" }
+```
+
+`workspace` 與 `access` 必須對應必填單值欄位，`readonly` 可以省略；有設定時必須對應 `repeat` 欄位。這些是欄位名稱，不是直接填入路徑。Shared Terminal 會將展開的參數與這些欄位核對，並為同一次程序啟動建立 ready pipe。只支援 `open`、`--workspace`、`--access`、`--readonly` 與 `--verify-worker`；重複或其他參數會遭拒絕。
+
+驗證完成後，Activation 的 `workspace` 是核對過的 Worker 工作區，`cwd` 是 Controller 程序的起始目錄。`worker` 回報 `ro`／`rw`、唯讀參考、`mxc-processcontainer` 與 `worker_health_challenge`；驗證失敗、逾時或程序退出時不會開放遠端輸入。此結果依賴可信任的 Controller／Worker 執行檔及同帳號本機程式，只表示一次健康往返，不是對 OS 限制或所有後續操作的獨立證明。Controller 仍在宿主執行；未使用 sandbox 的程式可能擁有目前使用者的完整權限，安裝 MXCShell 不會自動隔離其他 Profile。移除 `--verify-worker` 後只確認程序啟動；舊的 `readiness` 欄位仍不支援。
+
+在 `activate_terminal` 之前，每個 Profile 的遠端讀取及輸入都保持關閉。用戶端可依自身政策確認或拒絕，伺服器無法驗證人員是否點選。啟動摘要、展開參數與輸入會包含在傳回用戶端的啟用資料中，請勿在 Profile 欄位輸入密碼或 API key。
 
 所有程式都使用 `tui` 模板，PowerShell 也不例外。預設 Profile 的 `command` 是 `pwsh`、`args` 是空陣列；未設定 `cwd` 時從使用者主目錄啟動。舊版 `powershell`、`sandbox-tui` 和 `ai-agent-tui` 格式已不再支援，請改成 `tui`，並指定 `command`、`args`、`required` 和 `optional`；不需要互動欄位時使用空物件 `{}`。

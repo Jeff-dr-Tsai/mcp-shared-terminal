@@ -43,7 +43,15 @@ function normalizeTemplate(item){
   }
   if(item.cwd!==undefined){validateToken(item.cwd);if(/\$\{[^}]+\.\.\.\}/.test(item.cwd))throw Error('cwd 不能展開多值欄位。');}
   if(item.readiness!==undefined)throw Error('Profile 不再支援 readiness；請移除此設定。');
-  return {id:item.name,number:item.id,type:'tui',command:item.command.trim(),args:item.args,fields,cwd:item.cwd};
+  let declaredContext;
+  if(item.declared_context!==undefined){
+    const c=item.declared_context;
+    if(!plain(c)||Object.keys(c).some(key=>!['workspace','access','readonly'].includes(key))||typeof c.workspace!=='string'||typeof c.access!=='string'||
+      !fields[c.workspace]?.required||fields[c.workspace].repeat||!fields[c.access]?.required||fields[c.access].repeat||
+      (c.readonly!==undefined&&(typeof c.readonly!=='string'||!Object.hasOwn(fields,c.readonly)||!fields[c.readonly].repeat)))throw Error('declared_context 必須對應已定義的輸入欄位。');
+    declaredContext={workspace:c.workspace,access:c.access,...(c.readonly!==undefined?{readonly:c.readonly}:{})};
+  }
+  return {id:item.name,number:item.id,type:'tui',command:item.command.trim(),args:item.args,fields,cwd:item.cwd,...(declaredContext?{declaredContext}:{})};
 }
 function validateValue(profile,name,value){
   const field=profile.fields[name];
@@ -100,7 +108,9 @@ function validateTemplateSelection(value,profiles){
   const executable=resolveExecutable(profile.command);
   const cwd=profile.cwd?directory(profile.cwd.replace(/\$\{([^}]+)\}/g,(_,name)=>inputs[name])):directory(os.homedir());
   const readiness='process-started',workspace=cwd,access='unrestricted',readonly=[];
-  return {profileKind:'template',profileId:profile.id,workspace,access,readonly,inputs,args,executable,cwd,readiness};
+  const mapping=profile.declaredContext;
+  const declared_context=mapping?{source:'profile_inputs',verification:'not_verified',workspace:inputs[mapping.workspace],access:inputs[mapping.access],readonly:mapping.readonly?[...inputs[mapping.readonly]]:[]}:undefined;
+  return {profileKind:'template',profileId:profile.id,workspace,access,readonly,inputs,args,executable,cwd,readiness,...(declared_context?{declared_context}:{})};
 }
 async function setupTemplateProfile({ask,show,sessionId,generation,signal,profile}){
   const values={};
@@ -119,14 +129,15 @@ async function setupTemplateProfile({ask,show,sessionId,generation,signal,profil
     }
   }
   const checked=validateTemplateSelection({profileId:profile.id,inputs:values},[profile]);
-  show(`本次設定，請在 MCP 用戶端確認啟用：\nSession: ${sessionId}\nRuntime: ${profile.id}\n程式: ${checked.executable}\n參數: ${JSON.stringify(checked.args)}\n目錄: ${checked.workspace}\n存取: ${checked.access}`,'summary');
+  show(`本次設定：\nSession: ${sessionId}\nRuntime: ${profile.id}\n程式: ${checked.executable}\n參數: ${JSON.stringify(checked.args)}\n程序起始目錄: ${checked.cwd}`,'summary');
   const rechecked=validateTemplateSelection({profileId:profile.id,inputs:values},[profile]);
   if(!isDeepStrictEqual(checked,rechecked))throw Error('Profile 設定在確認期間改變。');
   return {status:'local_selection',sessionId,generation,...rechecked};
 }
 function startTemplateProfile(selection,profile,{spawnPty,env=process.env,cols=80,rows=25}={}){
   const checked=validateTemplateSelection(selection,[profile]);
-  if(!isDeepStrictEqual(checked,((({profileKind,profileId,workspace,access,readonly,inputs,args,executable,cwd,readiness})=>({profileKind,profileId,workspace,access,readonly,inputs,args,executable,cwd,readiness}))(selection))))throw Error('Profile 啟動設定不一致。');
+  const {profileKind,profileId,workspace,access,readonly,inputs,args,executable,cwd,readiness,declared_context}=selection;
+  if(!isDeepStrictEqual(checked,{profileKind,profileId,workspace,access,readonly,inputs,args,executable,cwd,readiness,...(declared_context!==undefined?{declared_context}:{})}))throw Error('Profile 啟動設定不一致。');
   const childEnv={...env};for(const name of Object.keys(childEnv))if(/^SHARED_TERMINAL_(?:.*(?:KEY|TOKEN|SECRET)|NEW_ID)$/i.test(name))delete childEnv[name];
   const launch=spawnPty??((...args)=>require('node-pty').spawn(...args));
   return {profileId:profile.id,ready:false,terminal:launch(checked.executable,checked.args,{cwd:checked.cwd,cols,rows,env:childEnv})};

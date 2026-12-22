@@ -36,6 +36,8 @@ function createSessionController({sessionId,generation,startRuntime,verifyRuntim
   }
   function acceptLocalConfirmation(value) {
     if (state !== 'AWAITING_AUTHORIZATION') return denied('invalid_state');
+    const declared=value?.declared_context;
+    if(declared!==undefined&&(!declared||typeof declared!=='object'||Array.isArray(declared)||declared.source!=='profile_inputs'||declared.verification!=='not_verified'||typeof declared.workspace!=='string'||!declared.workspace||typeof declared.access!=='string'||!declared.access||!Array.isArray(declared.readonly)||declared.readonly.length>8||declared.readonly.some(item=>typeof item!=='string'||!item)))return denied('invalid_confirmation');
     if (!value || value.status!=='local_selection' || value.sessionId !== sessionId || value.generation !== generation ||
         typeof value.profileId !== 'string' || !value.profileId || typeof value.workspace !== 'string' || !value.workspace ||
         !(value.profileKind==='template'&&value.readiness==='process-started'&&value.access==='unrestricted'&&
@@ -44,7 +46,8 @@ function createSessionController({sessionId,generation,startRuntime,verifyRuntim
         value.readonly.length > 8 || value.readonly.some(item=>typeof item !== 'string' || !item)) return denied('invalid_confirmation');
     authorization=Object.freeze({sessionId,generation,profileId:value.profileId,workspace:value.workspace,
       access:value.access,readonly:Object.freeze([...value.readonly]),profileKind:'template',readiness:value.readiness,executable:value.executable,cwd:value.cwd,
-      inputs:Object.freeze(Object.fromEntries(Object.entries(value.inputs).map(([key,item])=>[key,Array.isArray(item)?Object.freeze([...item]):item]))),args:Object.freeze([...value.args])});
+      inputs:Object.freeze(Object.fromEntries(Object.entries(value.inputs).map(([key,item])=>[key,Array.isArray(item)?Object.freeze([...item]):item]))),args:Object.freeze([...value.args]),
+      ...(declared!==undefined?{declared_context:Object.freeze({source:declared.source,verification:declared.verification,workspace:declared.workspace,access:declared.access,readonly:Object.freeze([...declared.readonly])})}:{})});
     state='STARTING_RUNTIME';
     return status();
   }

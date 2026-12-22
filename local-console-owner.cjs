@@ -50,7 +50,7 @@ async function message(value){
       if(!/^[a-z0-9][a-z0-9-]{0,63}$/.test(selection.profileId||''))return stop();
       output.write(`\x1b]0;${selection.profileId} · ${sessionId}\x07`);
       state='selected';send({type:'selection',selection});
-      output.write('\r\n本機設定已完成，正在驗證執行環境與等待遠端核准。\r\n');
+      output.write('\r\n本機設定已完成，正在啟動程序。\r\n');
     }catch(error){if(!ending){process.stderr.write(String(error.stack||error)+'\n');send({type:'failed'});stop();}}
     return;
   }

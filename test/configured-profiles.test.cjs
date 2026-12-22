@@ -72,7 +72,7 @@ test('PowerShell profile stays blocked until the exact App activation is accepte
   t.after(async()=>{await client.close();await server.close();});
   const call=async(name,args={})=>{const r=await client.callTool({name,arguments:args});return JSON.parse(r.content[0].text);};
   const pending=await call('open_terminal');assert.equal(pending.state,'AWAITING_APP_ACTIVATION');
-  assert.equal(pending.activation.profileId,'default');assert.equal(pending.activation.access,'unrestricted');
+  assert.equal(pending.activation.profileId,'default');assert.equal('access' in pending.activation,false);
   assert.equal((await call('send_line',{text:'early'})).reason,'session_not_ready');
   assert.equal((await call('activate_terminal',pending.activation)).state,'READY');
   assert.equal((await call('send_line',{text:'Get-Location'})).status,'accepted');assert.deepEqual(terminal.writes,['Get-Location\r']);

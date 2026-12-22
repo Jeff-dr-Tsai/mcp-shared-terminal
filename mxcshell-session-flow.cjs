@@ -13,10 +13,10 @@ const {TerminalReader}=require('./terminal-read.cjs');
 // default. The existing host-shell bridge is not connected to this flow.
 function createMxcshellSessionFlow({deploymentDirectory,server,requestAuthorization,
   verifyLocalOrigin=async()=>false,startRuntime=()=>{throw Error('Runtime unavailable.');},
-  verifyRuntime=async()=>false,onApprovalRejected=()=>{},agentProfiles=[],approvalMode='elicitation',localTimeoutMs=300000,approvalTimeoutMs=60000,activationTimeoutMs=180000,cols=80,rows=25}={}) {
+  verifyRuntime=async()=>false,getRuntimeEvidence=()=>null,onApprovalRejected=()=>{},agentProfiles=[],approvalMode='elicitation',localTimeoutMs=300000,approvalTimeoutMs=60000,activationTimeoutMs=180000,cols=80,rows=25}={}) {
   if(typeof deploymentDirectory!=='string'||!path.isAbsolute(deploymentDirectory)||
      (requestAuthorization!==undefined&&typeof requestAuthorization!=='function')||
-     typeof verifyLocalOrigin!=='function'||typeof startRuntime!=='function'||typeof verifyRuntime!=='function'||typeof onApprovalRejected!=='function'||!['elicitation','host_tool'].includes(approvalMode)||
+     typeof verifyLocalOrigin!=='function'||typeof startRuntime!=='function'||typeof verifyRuntime!=='function'||typeof getRuntimeEvidence!=='function'||typeof onApprovalRejected!=='function'||!['elicitation','host_tool'].includes(approvalMode)||
      !Number.isInteger(localTimeoutMs)||localTimeoutMs<1||localTimeoutMs>600000||
      !Number.isInteger(approvalTimeoutMs)||approvalTimeoutMs<1||approvalTimeoutMs>120000||!Number.isInteger(activationTimeoutMs)||activationTimeoutMs<1||activationTimeoutMs>300000||
      !Number.isInteger(cols)||cols<1||cols>500||!Number.isInteger(rows)||rows<1||rows>300)throw Error('Invalid local session configuration.');
@@ -59,11 +59,12 @@ function createMxcshellSessionFlow({deploymentDirectory,server,requestAuthorizat
   }
   const controller=createSessionController({sessionId,generation,startRuntime:startCapturedRuntime,verifyRuntime,awaitingState:approvalMode==='host_tool'?'AWAITING_APP_ACTIVATION':'AWAITING_REMOTE_APPROVAL'});
   let opening,opened=false,reason=null,profileInfo=null;
-  const status=()=>({...controller.status(),...(profileInfo||{}),...(approvalMode==='host_tool'?{approval_basis:'app_policy_unverified'}:{}),...(reason?{reason}:{} )});
+  const status=()=>{const worker=getRuntimeEvidence();return {...controller.status(),...(profileInfo||{}),...(worker?{workspace:worker.workspace,worker}:{}),...(approvalMode==='host_tool'?{approval_basis:'client_policy_unverified',security_notice:'Shared Terminal 提供終端橋接；目標程式的權限與隔離由該程式管理，Shared Terminal 不驗證其是否生效。'}:{}),...(reason?{reason}:{} )};};
   function statusWithActivation(){
     if(!pendingActivation||controller.status().state!=='AWAITING_APP_ACTIVATION')return status();
     const a=pendingActivation.authorization;
-    return {...status(),runtime_verification:'process_started_only',activation:{sessionId:a.sessionId,generation:a.generation,workspace:a.workspace,access:a.access,readonly:[...a.readonly],profileId:a.profileId,inputs:a.inputs,args:a.args,executable:a.executable,cwd:a.cwd,readiness:a.readiness}};
+    const worker=getRuntimeEvidence();
+    return {...status(),...(worker?{workspace:worker.workspace,worker,runtime_verification:'worker_health_challenge'}:{runtime_verification:'process_started_only'}),activation:{sessionId:a.sessionId,generation:a.generation,workspace:worker?worker.workspace:a.workspace,readonly:[...a.readonly],...(worker?{worker}:{}),profileId:a.profileId,inputs:a.inputs,args:a.args,executable:a.executable,cwd:a.cwd,readiness:a.readiness}};
   }
   function revoke(){clearActivation();abort.abort();controller.revoke();return status();}
   function reject(value){reason=value;controller.revoke();return status();}
@@ -97,7 +98,7 @@ function createMxcshellSessionFlow({deploymentDirectory,server,requestAuthorizat
       checked=require('./profile-template.cjs').validateTemplateSelection(confirmation,agentProfiles);
       const accepted=controller.acceptLocalConfirmation({...confirmation,...checked});
       if(accepted.status==='rejected')return reject('invalid_local_confirmation');
-      profileInfo={profileId:confirmation.profileId,workspace:checked.workspace,access:checked.access};
+      profileInfo={profileId:confirmation.profileId,workspace:checked.workspace};
     }catch{
       if(controller.status().state==='AWAITING_AUTHORIZATION')return reject(timeout?'local_authorization_timeout':abort.signal.aborted?'cancelled':'local_authorization_failed');
       return status();
@@ -123,7 +124,8 @@ function createMxcshellSessionFlow({deploymentDirectory,server,requestAuthorizat
   function activate(value){
     if(approvalMode!=='host_tool'||!pendingActivation||controller.status().state!=='AWAITING_APP_ACTIVATION')return {status:'rejected',reason:'session_not_awaiting_activation'};
     const a=pendingActivation.authorization;
-    if(!value||value.sessionId!==a.sessionId||value.generation!==a.generation||value.workspace!==a.workspace||value.access!==a.access||!Array.isArray(value.readonly)||JSON.stringify(value.readonly)!==JSON.stringify(a.readonly)||
+    const worker=getRuntimeEvidence();
+    if(!value||value.sessionId!==a.sessionId||value.generation!==a.generation||value.workspace!==(worker?worker.workspace:a.workspace)||!isDeepStrictEqual(value.worker,worker||undefined)||!Array.isArray(value.readonly)||JSON.stringify(value.readonly)!==JSON.stringify(a.readonly)||
       value.profileId!==a.profileId||value.executable!==a.executable||value.cwd!==a.cwd||value.readiness!==a.readiness||!isDeepStrictEqual(value.inputs,a.inputs)||!isDeepStrictEqual(value.args,a.args))return {status:'rejected',reason:'activation_context_mismatch'};
     const challenge=pendingActivation.challenge;clearActivation();
     const result=controller.resolveApproval({...challenge,action:'accept'});

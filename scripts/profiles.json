@@ -13,14 +13,15 @@
       "id": 1,
       "name": "mxcshell",
       "type": "tui",
-      "command": "mxcshell.exe",
+      "command": "C:\\path\\to\\mxcshell.exe",
       "args": [
         "open",
         "--workspace",
         "${location}",
         "--access",
         "${access}",
-        { "repeat": "references", "args": ["--readonly", "${item}"] }
+        { "repeat": "references", "args": ["--readonly", "${item}"] },
+        "--verify-worker"
       ],
       "required": {
         "location": { "prompt": "Workspace absolute path: " },
@@ -28,7 +29,8 @@
       },
       "optional": {
         "references": { "prompt": "Read-only reference (one at a time, blank to finish, max 8): " }
-      }
+      },
+      "declared_context": { "workspace": "location", "access": "access", "readonly": "references" }
     },
     {
       "id": 2,

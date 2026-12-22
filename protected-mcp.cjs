@@ -7,7 +7,8 @@ const { createProtectedSession } = require('./protected-session.cjs');
 // chooses the MXCShell session; no MCP argument may choose a factory.
 function createProtectedMcp({sessionFactory=createProtectedSession,openTimeoutMs=100000,capabilityObserver,multiSession=false,...options}={}) {
   if(!Number.isInteger(openTimeoutMs)||openTimeoutMs<1||openTimeoutMs>100000)throw Error('Invalid open timeout.');
-  const server = new McpServer({name:'shared-terminal',version:'0.1.0'}, {instructions:'Call open_terminal to create a session and wait for local profile setup. When it returns AWAITING_APP_ACTIVATION, call activate_terminal with its exact activation fields so the host can apply its confirmation policy. Use the sessionId for all subsequent calls. list_terminals lists sessions. Never send input before activation. The server cannot verify a human click.'});
+  const instructions='Call open_terminal and wait for local profile setup and program startup. When it returns AWAITING_APP_ACTIVATION, call activate_terminal with its exact activation fields. Use sessionId for subsequent calls. Input is rejected before activation. The selected program may have the current user\'s full privileges; the server does not independently verify sandbox restrictions. Client approval policies still apply.';
+  const server = new McpServer({name:'shared-terminal',version:'0.1.0'}, {instructions});
   // This factory is selected by trusted local code, never by an MCP request.
   const singleSession = multiSession?null:sessionFactory({...options,server:server.server});
   const sessions=new Map();
@@ -20,7 +21,7 @@ function createProtectedMcp({sessionFactory=createProtectedSession,openTimeoutMs
     return {error:sessions.size?'session_id_required':'session_not_found'};
   }
   const reply = value => ({...(value.status === 'rejected' || value.state === 'FAILED' || (value.state === 'TERMINATED' && value.reason) ? {isError:true} : {}),content:[{type:'text',text:JSON.stringify(value)}]});
-  server.registerTool('open_terminal',{description:'Open local profile setup. After the local user selects a workspace and runtime validation succeeds, return its activation details; remote access remains disabled until activate_terminal is called.',inputSchema:{}},async(_args,extra)=>{
+  server.registerTool('open_terminal',{description:'Open local profile setup and start the selected program. Once setup and program startup complete, return activation details; remote input remains disabled until activate_terminal is called. The program may have full current-user privileges; sandbox scope is not independently verified. Client approval policies still apply.',inputSchema:{},annotations:{readOnlyHint:false,destructiveHint:true,openWorldHint:true}},async(_args,extra)=>{
     let session=singleSession;
     if(multiSession){
       reap();if(sessions.size>=8)return reply({status:'rejected',reason:'session_limit_reached'});
@@ -55,9 +56,10 @@ function createProtectedMcp({sessionFactory=createProtectedSession,openTimeoutMs
     }
     finally{clearTimeout(timer);extra?.signal?.removeEventListener('abort',onAbort);}
   });
-  server.registerTool('activate_terminal',{description:'Activate the exact session and workspace returned by open_terminal. This is a write action: require the ChatGPT App permission policy to ask the user before invoking it. The server cannot verify whether the host showed a prompt or a human clicked it.',inputSchema:{
-    sessionId:z.string().regex(/^shared-ps-[a-zA-Z0-9]{6}$/),generation:z.string().uuid(),workspace:z.string().min(1).max(2048),access:z.enum(['ro','rw','unrestricted']),readonly:z.array(z.string().min(1).max(2048)).max(8),profileId:z.string().min(1).max(64).optional(),
-    inputs:z.record(z.string().min(1).max(64),z.union([z.string().max(8192),z.array(z.string().max(2048)).max(8)])).optional(),args:z.array(z.string().max(8192)).max(256).optional(),executable:z.string().min(1).max(2048).optional(),cwd:z.string().min(1).max(2048).optional(),readiness:z.literal('process-started').optional()
+  server.registerTool('activate_terminal',{description:'Activate the exact session and startup details returned by open_terminal. This enables remote input to the selected program, which may have full current-user privileges. The server checks that the details match the local selection; it does not verify sandbox restrictions. Client approval policies still apply.',annotations:{readOnlyHint:false,destructiveHint:true,openWorldHint:true},inputSchema:{
+    sessionId:z.string().regex(/^shared-ps-[a-zA-Z0-9]{6}$/),generation:z.string().uuid(),workspace:z.string().min(1).max(2048).describe('Worker workspace when a Worker health check was completed; otherwise the process starting directory. Not independent proof of ongoing sandbox enforcement.'),readonly:z.array(z.string().min(1).max(2048)).max(8),profileId:z.string().min(1).max(64).optional(),session:z.string().max(8192).optional(),
+    inputs:z.record(z.string().min(1).max(64),z.union([z.string().max(8192),z.array(z.string().max(8192)).max(8)])).optional(),args:z.array(z.string().max(8192)).max(256).optional(),executable:z.string().min(1).max(2048).optional(),cwd:z.string().min(1).max(2048).optional(),readiness:z.literal('process-started').optional(),
+    worker:z.object({workspace:z.string().min(1).max(2048),access:z.enum(['ro','rw']),readonly:z.array(z.string().min(1).max(2048)).max(8),isolation:z.literal('mxc-processcontainer'),verification:z.literal('worker_health_challenge')}).strict().optional().describe('Controller-reported scope for a one-time Worker health check. This does not independently attest later operating-system enforcement or restrict the host Controller.')
   }},async (args,extra)=>{const found=resolveSession(args.sessionId);return reply(found.error?{status:'rejected',reason:found.error}:typeof found.session.activate==='function'?await found.session.activate(args,{signal:extra?.signal}):{status:'rejected',reason:'activation_unavailable'});});
   server.registerTool('list_terminals',{description:'List active Shared Terminal sessions and their current states.',inputSchema:{},annotations:{readOnlyHint:true}},()=>{if(!multiSession)return reply({sessions:[singleSession.status()]});reap();return reply({sessions:[...sessions.values()].map(item=>item.status())});});
   const sessionIdSchema=z.string().regex(/^shared-ps-[a-zA-Z0-9]{6}$/).optional();
@@ -71,7 +73,7 @@ function createProtectedMcp({sessionFactory=createProtectedSession,openTimeoutMs
       request_openai_form_declared:!!perRequest?.extensions?.['openai/elicitation']?.form,
       transport:capabilityObserver?.snapshot?.()||{available:false}});
   });
-  server.registerTool('send_line',{description:'Submit input to a ready session. Supply sessionId when more than one exists.',inputSchema:{sessionId:sessionIdSchema,text:z.string().min(1).max(8192)}},({sessionId,text})=>{const found=resolveSession(sessionId);return reply(found.error?{status:'rejected',reason:found.error}:found.session.sendLine(text));});
+  server.registerTool('send_line',{description:'Send input to the selected program in a ready session. It may execute actions with the current user\'s privileges. Client approval policies still apply. Supply sessionId when more than one exists.',inputSchema:{sessionId:sessionIdSchema,text:z.string().min(1).max(8192)},annotations:{readOnlyHint:false,destructiveHint:true,openWorldHint:true}},({sessionId,text})=>{const found=resolveSession(sessionId);return reply(found.error?{status:'rejected',reason:found.error}:found.session.sendLine(text));});
   server.registerTool('read_terminal',{description:'Read output only when the protected session is ready. screen is the visible viewport; history is bounded raw PTY output.',
     inputSchema:{sessionId:sessionIdSchema,characters:z.number().int().min(1).max(65536).default(4000),view:z.enum(['screen','history']).optional(),
       cursor:z.string().min(1).max(2048).optional(),max_chars:z.number().int().min(1).max(65536).default(12000)},annotations:{readOnlyHint:true}},async args=>{

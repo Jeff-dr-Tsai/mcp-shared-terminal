@@ -8,7 +8,7 @@ Shared Terminal starts locally configured programs in Windows Terminal tabs and 
 
 > **Security warning:** Shared Terminal is not a sandbox. When an agent controls an unrestricted PowerShell or another unsandboxed program, it may gain the full permissions of the Windows user running it, including the ability to read, change or delete files and run programs. This can be dangerous. Connect only trusted clients and use a separately configured sandbox when you need to restrict an agent's access.
 >
-> The optional MXCShell profile is provided to integrate a workspace sandbox and its access modes. MXCShell must be installed and configured independently; Shared Terminal does not verify that the sandbox or its restrictions are working. The default PowerShell and other profiles do not become sandboxed just because MXCShell is installed. Do not put secrets in profile prompts or terminal commands: clients may receive terminal content, entered values and expanded arguments.
+> The optional MXCShell profile can perform a one-time Worker health check at startup. This does not prove isolation for every subsequent operation; the Controller still runs on the host. MXCShell must be installed and configured independently. The default PowerShell and other profiles do not become sandboxed just because MXCShell is installed. Do not put secrets in profile prompts or terminal commands: clients may receive terminal content, entered values and expanded arguments.
 
 ## How collaboration works
 
@@ -56,7 +56,7 @@ Before starting the server, edit `scripts/profiles.json` to suit your needs. Exc
 If you use an older configuration, migrate `powershell`, `ai-agent-tui`, or `sandbox-tui` profiles to the `tui` template; those legacy formats are no longer supported. See [Profile templates](docs/profile-template.md) for migration details.
 
 - `default` opens PowerShell. It uses the current Windows user's permissions.
-- `mxcshell` is a normal `tui` template intended to integrate [MXCShell](https://github.com/Jeff-dr-Tsai/mxcshell)'s workspace sandbox and access modes. It passes workspace, access and optional repeated reference arguments to a separately installed MXCShell. Keep MXCShell and its Worker deployed according to that program's instructions. Shared Terminal does **not** verify that Worker, its isolation, or the permissions actually applied.
+- `mxcshell` is a `tui` template for [MXCShell](https://github.com/Jeff-dr-Tsai/mxcshell). The example's `--verify-worker` requires an absolute `command` path to an MXCShell build that supports verification; deploy its Worker as instructed by MXCShell. Successful startup reports the checked Worker workspace and one-time health result. See [Profile templates](docs/profile-template.md).
 - `google-antigravity-cli` illustrates an `agy` interactive CLI. It asks for a working directory and optional startup arguments; leave the latter blank to start `agy` without arguments. Verify the command and flags against your installed CLI.
 
 The template controls the program and initial arguments, not what the program does afterward. `cwd` sets the initial working directory and is not an access-control boundary. See [Profile templates](docs/profile-template.md) for placeholders, optional groups, `repeat`, limits, working directories, and migration details.
@@ -66,7 +66,7 @@ The template controls the program and initial arguments, not what the program do
 - A `screen` cursor pages the **visible screen**, not the whole answer. `changed: false` means the snapshot is unchanged; it does not mean the task is finished. Long answers can scroll away. Use an appropriate external file workflow for complete reports.
 - A `history` cursor pages retained raw PTY data, including control sequences and redraws. If data has been evicted, `gap: true` indicates a discontinuity; `has_more` refers to the current view only. Cursor values are scoped to session, epoch and view.
 - `read_artifact` is currently disabled. No task-completion event or agent-specific activity detection is provided. `send_line` accepts one line per call, not arbitrary control-key sequences.
-- Each session is started by a locally configured profile. The bridge confirms a process was started, not that its application, Worker, sandbox or agent is ready.
+- Each session is started by a locally configured profile. Most profiles only confirm process startup; an MXCShell profile using `--verify-worker` additionally requires a one-time Worker health check. Neither establishes that an application or agent has completed its task.
 
 ## Trust model
 

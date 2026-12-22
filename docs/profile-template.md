@@ -99,17 +99,25 @@ When the field is repeated, `"${sources...}"` emits each collected value as one 
 - The program must support the emitted argument form. The template does not automatically combine values into CSV, infer a program's accepted flags, or validate application-specific permissions.
 - `command` is launched directly through a PTY, not as a PowerShell command line. Compatibility with `.cmd` and `.bat` launchers as `command` has not been verified.
 - For general `tui` profiles, `cwd` determines the process starting directory and does not confine access. Shared Terminal reports process start only; it does not verify an application's internal readiness.
-- MXCShell is independent and optional. Its example uses the same generic template, including `repeat` for references. The former MXCShell-specific `readiness` field is no longer accepted: remove it from older profile files. Shared Terminal does not inject Worker verification flags.
+- MXCShell is independent and optional. Its example uses the same generic template, including `repeat` for references. With `--verify-worker`, Shared Terminal creates a per-session readiness pipe and supplies its arguments to the same MXCShell process. The former `readiness` field is no longer accepted.
 - Configured inputs and arguments are included in activation data returned to the MCP client. Do not enter API keys, tokens or passwords through profile prompts.
 
 ## MXCShell example
 
-The supplied `mxcshell` profile is optional and intended to integrate [MXCShell](https://github.com/Jeff-dr-Tsai/mxcshell)'s workspace sandbox and access controls. Without a separately configured sandbox, an agent operating PowerShell or another unrestricted program may have the full permissions of the Windows user running it. Install MXCShell independently, make `mxcshell.exe` available on `PATH`, and deploy its Worker as required by MXCShell. Its template asks for `location`, `access` and optional repeated `references`, then builds arguments in this form:
+The supplied `mxcshell` profile integrates [MXCShell](https://github.com/Jeff-dr-Tsai/mxcshell)'s workspace sandbox and access controls. Install a version supporting `--verify-worker` independently, replace the example `command` with its absolute executable path, and deploy its Worker in the same directory. The template asks for `location`, `access` and optional repeated `references`, then builds arguments in this form:
 
 ```text
-mxcshell.exe open --workspace <location> --access <ro-or-rw> --readonly <reference-1> --readonly <reference-2>
+mxcshell.exe open --workspace <location> --access <ro-or-rw> --readonly <reference-1> --readonly <reference-2> --verify-worker
 ```
 
-Each reference is entered on its own line; a blank line finishes the list. Omitting references produces no `--readonly` arguments. Shared Terminal supplies these inputs as text: MXCShell is responsible for checking the values, starting its Worker and applying its own controls. Shared Terminal does not verify that isolation is active or applied correctly. If MXCShell is not installed, remove or skip that profile; other profiles remain available, but are not automatically sandboxed. This project neither bundles MXCShell nor requires it for the default PowerShell or `agy` profile.
+Each reference is entered on its own line; a blank line finishes the list. Omitting references produces no `--readonly` arguments. The example maps the workspace, access mode and repeated references to input field names:
+
+```json
+"declared_context": { "workspace": "location", "access": "access", "readonly": "references" }
+```
+
+`workspace` and `access` must refer to required scalar fields; `readonly` is optional and, when specified, must refer to a repeated field. These are field names, not paths. Shared Terminal checks the expanded arguments against those inputs and binds the readiness report to the same process. The verified mode accepts only `open`, `--workspace`, `--access`, `--readonly` and `--verify-worker`; duplicate or other options are rejected.
+
+After a successful check, the activation `workspace` is the checked Worker workspace and `cwd` remains the Controller's starting directory. The `worker` object reports its workspace, access mode, references, `mxc-processcontainer` and `worker_health_challenge`. Failure, timeout or process exit keeps remote input closed. The result relies on trusted Controller and Worker executables and trusted same-account processes. It records one health round trip, not independent proof of OS enforcement or all subsequent operations; the Controller remains on the host. Without a separately configured sandbox, an agent may have the full permissions of the Windows user. Installing MXCShell does not sandbox other profiles. Omitting `--verify-worker` returns to process-start-only behavior.
 
 See [the sample configuration](../scripts/profiles.json) for PowerShell, MXCShell and `agy` profiles.
